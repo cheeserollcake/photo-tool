@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  보안 정책(CSP): 이 페이지는 같은 서버(self)의 파일과 브라우저 내부(blob:, data:) 외에는
+  어디에도 접속할 수 없습니다. 즉, 사진을 외부로 전송하는 코드가 들어와도 브라우저가 차단합니다.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#2f5bea">
+<meta name="color-scheme" content="light dark">
+<title>사진 일괄 편집 도구 · 서버 전송/저장 없음</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo">📷</span>
+    <div>
+      <h1>사진 일괄 편집 도구</h1>
+      <p class="sub">🔒 사진은 이 기기 안에서만 처리되며 서버로 전송·저장되지 않습니다</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="btn-privacy" class="btn ghost" type="button">보안 안내</button>
+    <button id="btn-clear-all" class="btn danger" type="button" title="불러온 사진과 결과를 메모리에서 모두 삭제">🗑 모두 지우기</button>
+  </div>
+</header>
+
+<nav id="tabs" class="tabs" role="tablist" aria-label="도구 선택"></nav>
+
+<main id="main"></main>
+
+<footer class="foot">
+  <p>모든 처리는 브라우저 안에서 이루어지며 쿠키·localStorage·IndexedDB 등 어떤 저장소에도 사진이나 설정을 저장하지 않습니다.
+  탭을 닫거나 새로고침하면 메모리의 모든 데이터가 사라집니다.</p>
+</footer>
+
+<dialog id="dlg-privacy" class="dlg">
+  <h2>보안 · 개인정보 안내</h2>
+  <ul>
+    <li><b>서버가 없습니다.</b> 이 도구는 정적 웹페이지입니다. 사진을 받아 처리하는 서버 자체가 존재하지 않아 업로드가 일어나지 않습니다.</li>
+    <li><b>외부 통신 차단.</b> 페이지의 보안 정책(CSP)이 외부 주소로의 접속을 브라우저 차원에서 막습니다. 외부 CDN, 분석 도구, 광고, 글꼴 서비스도 쓰지 않습니다.</li>
+    <li><b>저장하지 않습니다.</b> localStorage, sessionStorage, 쿠키, IndexedDB를 사용하지 않습니다. 사진은 메모리에만 존재하며 [모두 지우기], 다운로드 후 자동 삭제, 탭 닫기/새로고침 때 폐기됩니다.</li>
+    <li><b>위치정보 제거.</b> 결과 사진은 다시 인코딩되므로 원본의 EXIF(촬영 위치·기기 정보)가 포함되지 않습니다.</li>
+    <li><b>한계.</b> 브라우저 메모리를 0으로 덮어쓰는 것은 웹페이지가 보장할 수 없습니다(해제된 메모리는 브라우저가 회수). 다운로드한 파일은 기기에 남으니 사용 후 직접 정리해 주세요.</li>
+  </ul>
+  <form method="dialog"><button class="btn primary">확인</button></form>
+</dialog>
+
+<dialog id="dlg-view" class="dlg view"><img id="view-img" alt=""><form method="dialog"><button class="btn">닫기</button></form></dialog>
+
+<div id="busy" class="busy" hidden>
+  <div class="busy-box">
+    <div id="busy-title" class="busy-title">처리 중…</div>
+    <div class="bar"><i id="busy-bar"></i></div>
+    <div id="busy-msg" class="busy-msg"></div>
+    <button id="busy-cancel" class="btn" type="button">중단</button>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
