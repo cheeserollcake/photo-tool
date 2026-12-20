@@ -1,8 +1,9 @@
-# updates/ 폴더에 zip 파일을 올리면 자동으로 압축을 풀어 사이트 파일을 교체합니다.
+# 저장소 최상위(또는 updates/ 폴더)에 zip 파일을 올리면 자동으로 압축을 풀어 사이트 파일을 교체합니다.
 name: Unzip and update site
 on:
   push:
     paths:
+      - '*.zip'
       - 'updates/*.zip'
   workflow_dispatch:
 
@@ -20,7 +21,7 @@ jobs:
         run: |
           set -e
           shopt -s nullglob
-          zips=(updates/*.zip)
+          zips=(*.zip updates/*.zip)
           if [ ${#zips[@]} -eq 0 ]; then echo "zip 파일이 없습니다."; exit 0; fi
           zip="${zips[-1]}"   # 여러 개면 마지막(이름순) 파일 사용
           rm -rf /tmp/unz && mkdir /tmp/unz
@@ -31,8 +32,8 @@ jobs:
           if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then src="${entries[0]}"; fi
           [ -f "$src/index.html" ] || { echo "::error::zip 안에 index.html이 없습니다. 올바른 파일인지 확인하세요."; exit 1; }
           # 기존 사이트 파일 교체 (.git, .github, updates 는 보존)
-          rsync -a --delete --exclude='.git' --exclude='.github' --exclude='updates' "$src"/ ./
-          rm -f updates/*.zip
+          rsync -a --delete --exclude='.git' --exclude='.github' --exclude='updates' --exclude='/*.zip' "$src"/ ./
+          rm -f ./*.zip updates/*.zip
 
       - name: Commit and push
         run: |
