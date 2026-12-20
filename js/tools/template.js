@@ -1,7 +1,8 @@
 // 6. 템플릿 생성 (PDF/PPTX 템플릿에 사진 삽입 → PDF/PPTX 내보내기)
 import { h, uid, clamp, makeCanvas, freeCanvas, baseName, fmtBytes, triggerDownload } from '../core.js';
 import { PhotoList, busy, numInput, numVal, select, radioGroup, toast } from '../ui.js';
-import { loadTemplate, placement, exportPdf, exportPptx } from '../tpl-io.js';
+import { loadTemplate, placement, exportPdf, exportPptx, TEXT_FONTS, drawTextBox } from '../tpl-io.js';
+import { parseTable } from '../tabular.js';
 
 const BIG_W = 900, SMALL_W = 200;
 
@@ -9,6 +10,8 @@ export default async function create(root, app) {
   let tpl = null, token = 0;
   let slots = [], selId = null, curPage = 0;
   let overrides = new Map(), outPages = [], outSel = 0, exported = null;
+  const textOv = new Map(); // 결과 미리보기에서 직접 고친 텍스트
+  let data = { headers: [], rows: [], raw: [] };
   const bigCache = new Map();   // pageIdx -> canvas (LRU)
   const smallCache = new Map(); // pageIdx -> canvas
 
@@ -28,14 +31,16 @@ export default async function create(root, app) {
   const lcv = h('canvas', { tabindex: 0 });
   lcv.style.cursor = 'crosshair'; lcv.style.maxHeight = '75vh'; lcv.style.width = 'auto';
   const pageBar = h('div', { class: 'tilebar' });
+  const defKind = radioGroup('tp-defkind', [['photo', '사진 칸'], ['text', '텍스트 상자']], 'photo');
   const defMode = radioGroup('tp-defmode', [['seq', '순서대로(사진 1, 2, 3…)'], ['fixed', '같은 사진 반복(고정)']], 'seq');
   const gCols = numInput(1, { min: 1, max: 12, width: '60px' }), gRows = numInput(1, { min: 1, max: 12, width: '60px' });
   const defFit = select([['cover', '칸을 꽉 채움(넘치는 부분 잘림)'], ['contain', '칸 안에 전체가 보이게'], ['stretch', '칸에 맞춰 늘리기']], 'cover');
   const slotPanel = h('div', { class: 'row' });
   const layoutCard = h('div', { class: 'card', hidden: true },
     h('h2', {}, '2. 사진이 들어갈 칸 지정'),
-    h('p', { class: 'desc' }, '빈 곳을 드래그하면 칸이 생깁니다. 칸을 끌면 이동, 모서리를 끌면 크기 변경, 선택 후 Delete 키(또는 아래 버튼)로 삭제합니다.'),
-    h('div', { class: 'row' }, h('span', { class: 'note' }, '새 칸 기본값:'), defMode, h('label', {}, '맞춤 ', defFit)),
+    h('p', { class: 'desc' }, '빈 곳을 드래그하면 사진 칸 또는 텍스트 상자가 생깁니다. 칸을 끌면 이동, 모서리를 끌면 크기 변경, 선택 후 Delete 키(또는 아래 버튼)로 삭제합니다.'),
+    h('div', { class: 'row' }, h('span', { class: 'note' }, '새로 그릴 것:'), defKind),
+    h('div', { class: 'row' }, h('span', { class: 'note' }, '사진 칸 기본값:'), defMode, h('label', {}, '맞춤 ', defFit)),
     h('div', { class: 'row' }, h('label', {}, '한 번에 격자로 나누기 ', gCols, '열 ×', gRows, '행'), h('span', { class: 'note' }, '(드래그한 영역을 격자로 분할)')),
     pageBar, h('div', { class: 'stage' }, lcv), slotPanel,
     h('div', { class: 'row' },
@@ -44,11 +49,44 @@ export default async function create(root, app) {
       h('button', { class: 'btn sm danger', type: 'button', onclick: () => { slots = slots.filter((s) => s.page !== curPage); selId = null; changed(); } }, '이 페이지 칸 모두 삭제')));
   root.append(layoutCard);
 
+  /* ---------- 엑셀 데이터 ---------- */
+  const dataInput = h('input', { type: 'file', accept: '.xlsx,.xlsm,.csv,.tsv,.txt', hidden: true });
+  const hasHeader = h('input', { type: 'checkbox', checked: true });
+  const dataInfo = h('span', { class: 'note' }, '불러온 데이터 없음');
+  const dataTable = h('div', {});
+  const dataCard = h('div', { class: 'card' },
+    h('h2', {}, '3. 엑셀 데이터 불러오기 (텍스트 상자용, 선택)'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', type: 'button', onclick: () => dataInput.click() }, '엑셀(xlsx) / CSV 선택'), dataInput,
+      h('label', {}, hasHeader, '첫 행은 제목'),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => { data = { headers: [], rows: [], raw: [] }; renderData(); changed(); } }, '데이터 지우기'), dataInfo),
+    dataTable);
+  root.append(dataCard);
+  dataInput.addEventListener('change', async () => {
+    const f = dataInput.files[0]; dataInput.value = '';
+    if (!f) return;
+    try { data.raw = await parseTable(f); renderData(); changed(); }
+    catch (e) { console.error(e); toast('데이터를 읽을 수 없습니다: ' + (e.message || e), 6000); }
+  });
+  hasHeader.addEventListener('change', () => { renderData(); changed(); });
+  function renderData() {
+    const raw = data.raw || [];
+    const cols = Math.max(0, ...raw.map((r) => r.length));
+    const first = raw[0] || [];
+    data.headers = Array.from({ length: cols }, (_, i) => (hasHeader.checked ? String(first[i] ?? '').trim() || `열${i + 1}` : `열${i + 1}`));
+    data.rows = (hasHeader.checked ? raw.slice(1) : raw).map((r) => Array.from({ length: cols }, (_, i) => r[i] ?? ''));
+    dataInfo.textContent = raw.length ? `${data.rows.length}행 · ${cols}열` : '불러온 데이터 없음';
+    dataTable.replaceChildren(raw.length ? h('table', { class: 'tbl' },
+      h('tr', {}, data.headers.map((t) => h('th', {}, t))),
+      data.rows.slice(0, 5).map((r) => h('tr', {}, r.map((v) => h('td', {}, v))))) : '');
+    renderSlotPanel();
+  }
+
   /* ---------- 3. 사진 ---------- */
   const sortRow = h('div', { class: 'row' }, h('span', { class: 'note' }, '순서:'),
     h('button', { class: 'btn sm', type: 'button', onclick: () => { list.photos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); list.render(); overrides.clear(); changed(); } }, '이름순 정렬'),
     h('button', { class: 'btn sm', type: 'button', onclick: () => { list.photos.reverse(); list.render(); overrides.clear(); changed(); } }, '순서 뒤집기'));
-  const list = new PhotoList(root, { title: '3. 넣을 사진 불러오기', extra: sortRow, onChange: () => { overrides.clear(); changed(); } });
+  const list = new PhotoList(root, { title: '4. 넣을 사진 불러오기', extra: sortRow, onChange: () => { overrides.clear(); changed(); } });
 
   /* ---------- 4. 결과 미리보기 / 내보내기 ---------- */
   const repeat = h('input', { type: 'checkbox', checked: true });
@@ -65,7 +103,7 @@ export default async function create(root, app) {
   const expCard = h('div', { class: 'row' });
   const autoClear = h('input', { type: 'checkbox', checked: true });
   const outCard = h('div', { class: 'card', hidden: true },
-    h('h2', {}, '4. 결과 미리보기 · 수정'),
+    h('h2', {}, '5. 결과 미리보기 · 수정'),
     h('div', { class: 'row' }, h('label', {}, repeat, '사진이 남으면 템플릿 페이지를 반복해서 추가')),
     sumEl, tiles,
     h('p', { class: 'note' }, '아래 큰 화면에서 칸을 누르면 그 칸의 사진을 다른 사진으로 바꾸거나 비울 수 있습니다. (칸의 위치·크기는 2단계에서 수정)'),
@@ -100,7 +138,19 @@ export default async function create(root, app) {
   }
 
   /* ---------- 사진/칸 계산 ---------- */
-  const seqSlots = () => slots.filter((s) => s.mode === 'seq').sort((a, b) => a.page - b.page || slots.indexOf(a) - slots.indexOf(b));
+  const isText = (s) => s.kind === 'text';
+  const byOrder = (a, b) => a.page - b.page || slots.indexOf(a) - slots.indexOf(b);
+  const seqSlots = () => slots.filter((s) => !isText(s) && s.mode === 'seq').sort(byOrder);
+  const excelSlots = () => slots.filter((s) => isText(s) && s.tmode === 'excel').sort(byOrder);
+  function textFor(slot, cycle) {
+    const key = `${cycle}:${slot.page}:${slot.id}`;
+    if (textOv.has(key)) return textOv.get(key);
+    if (slot.tmode !== 'excel') return slot.text || '';
+    const ex = excelSlots();
+    const row = data.rows[cycle * ex.length + ex.indexOf(slot)];
+    if (!row) return '';
+    return (slot.text || '').replace(/\{([^}]+)\}/g, (m, name) => { const i = data.headers.indexOf(name.trim()); return i >= 0 ? row[i] : m; });
+  }
   const photoById = (id) => list.photos.find((p) => p.id === id) || null;
   function photoFor(slot, cycle) {
     const key = `${cycle}:${slot.page}:${slot.id}`;
@@ -112,17 +162,22 @@ export default async function create(root, app) {
   function buildOutPages() {
     outPages = [];
     if (!tpl) return;
-    const seq = seqSlots(), k = seq.length;
-    const cycles = repeat.checked && k > 0 ? Math.max(1, Math.ceil(list.photos.length / k)) : 1;
+    const seq = seqSlots(), ex = excelSlots(), k = seq.length;
+    let cycles = 1;
+    if (repeat.checked) {
+      if (k > 0) cycles = Math.max(cycles, Math.ceil(list.photos.length / k));
+      if (ex.length > 0) cycles = Math.max(cycles, Math.ceil(data.rows.length / ex.length));
+    }
     for (let c = 0; c < cycles; c++) for (let i = 0; i < tpl.pages.length; i++) {
-      const ps = seq.filter((s) => s.page === i);
+      const ps = [...seq, ...ex].filter((s) => s.page === i);
       if (c > 0 && !ps.length) continue;
-      if (c > 0 && ps.every((s) => !photoFor(s, c))) continue;
+      if (c > 0 && ps.every((s) => (isText(s) ? !textFor(s, c) : !photoFor(s, c)))) continue;
       outPages.push({ page: i, cycle: c });
     }
     if (outSel >= outPages.length) outSel = Math.max(0, outPages.length - 1);
   }
-  const itemsOf = (op) => slots.filter((s) => s.page === op.page).map((slot) => ({ slot, photo: photoFor(slot, op.cycle) })).filter((x) => x.photo);
+  const textsOf = (op) => slots.filter((s) => s.page === op.page && isText(s)).map((slot) => ({ slot, text: textFor(slot, op.cycle) })).filter((x) => x.text);
+  const itemsOf = (op) => slots.filter((s) => s.page === op.page && !isText(s)).map((slot) => ({ slot, photo: photoFor(slot, op.cycle) })).filter((x) => x.photo);
 
   /* ---------- 그리기 ---------- */
   function composite(cv, bg, pageIdx, cycle, { guides = false, width } = {}) {
@@ -134,7 +189,8 @@ export default async function create(root, app) {
     const seq = seqSlots();
     for (const s of slots) {
       if (s.page !== pageIdx) continue;
-      const ph = photoFor(s, cycle);
+      const ph = isText(s) ? null : photoFor(s, cycle);
+      const txt = isText(s) ? textFor(s, cycle) : '';
       const x = s.x * W, y = s.y * H, w = s.w * W, hh = s.h * H;
       if (ph) {
         const pl = placement(s, ph, pg.wPt, pg.hPt);
@@ -146,12 +202,14 @@ export default async function create(root, app) {
           pl.dest.x * W, pl.dest.y * H, pl.dest.w * W, pl.dest.h * H);
         ctx.restore();
       }
+      if (txt) drawTextBox(ctx, s, txt, x, y, w, hh, W / pg.wPt);
       if (guides) {
         const sel = s.id === selId;
-        ctx.fillStyle = ph ? 'rgba(47,91,234,.06)' : 'rgba(47,91,234,.18)';
-        if (!ph) ctx.fillRect(x, y, w, hh);
+        const filled = ph || txt;
+        ctx.fillStyle = filled ? 'rgba(47,91,234,.06)' : 'rgba(47,91,234,.18)';
+        if (!filled) ctx.fillRect(x, y, w, hh);
         ctx.strokeStyle = sel ? '#f59e0b' : '#2f5bea'; ctx.lineWidth = sel ? 3 : 1.5; ctx.strokeRect(x, y, w, hh);
-        const label = s.mode === 'seq' ? `#${seq.indexOf(s) + 1}` : '고정';
+        const label = isText(s) ? (s.tmode === 'excel' ? `T${excelSlots().indexOf(s) + 1}` : 'T') : s.mode === 'seq' ? `#${seq.indexOf(s) + 1}` : '고정';
         const fs = Math.max(12, W / 55);
         ctx.font = `700 ${fs}px sans-serif`;
         const tw = ctx.measureText(label).width + 8;
@@ -227,7 +285,8 @@ export default async function create(root, app) {
     } else {
       if (drag.kind === 'new') {
         if (Math.abs(p.x - drag.ax) < 0.01 && Math.abs(p.y - drag.ay) < 0.01) return;
-        const s = { id: uid(), page: curPage, x: drag.ax, y: drag.ay, w: 0.01, h: 0.01, mode: defMode.get(), fit: defFit.value, photoId: null };
+        const s = { id: uid(), page: curPage, x: drag.ax, y: drag.ay, w: 0.01, h: 0.01, kind: defKind.get(), mode: defMode.get(), fit: defFit.value, photoId: null,
+          text: '텍스트', tmode: 'fixed', font: 'sans', size: 14, bold: false, italic: false, color: '#000000', align: 'left', valign: 'top', shrink: true };
         slots.push(s); selId = s.id; drag.slot = s; drag.kind = 'resize'; drag.isNew = true;
       }
       const s = drag.slot, fx = clamp(p.x, 0, 1), fy = clamp(p.y, 0, 1);
@@ -260,13 +319,34 @@ export default async function create(root, app) {
   function renderSlotPanel() {
     const s = sel();
     if (!s) { slotPanel.replaceChildren(h('span', { class: 'note' }, `이 페이지의 칸 ${slots.filter((q) => q.page === curPage).length}개 · 칸을 누르면 상세 설정이 나옵니다.`)); return; }
+    const dup = h('button', { class: 'btn sm', type: 'button', onclick: () => { const c = { ...s, id: uid(), x: clamp(s.x + 0.03, 0, 1 - s.w), y: clamp(s.y + 0.03, 0, 1 - s.h) }; slots.push(c); selId = c.id; changed(); } }, '복제');
+    const del = h('button', { class: 'btn sm danger', type: 'button', onclick: delSel }, '삭제');
+    if (isText(s)) {
+      const ta = h('textarea', { placeholder: '내용' }); ta.value = s.text || '';
+      ta.addEventListener('input', () => { s.text = ta.value; changed(false); });
+      const tmode = select([['fixed', '모든 쪽에 같은 내용'], ['excel', '엑셀 데이터(행 순서대로)']], s.tmode, () => { s.tmode = tmode.value; if (s.tmode === 'excel' && !/\{/.test(s.text) && data.headers[0]) s.text = `{${data.headers[0]}}`; changed(); });
+      const colSel = select([['', '열 넣기 ▾'], ...data.headers.map((t) => [t, t])], '', () => { if (colSel.value) { s.text = (s.text || '') + `{${colSel.value}}`; changed(); } });
+      colSel.hidden = s.tmode !== 'excel';
+      const font = select(Object.entries(TEXT_FONTS).map(([k, v]) => [k, v.label]), s.font, () => { s.font = font.value; changed(false); });
+      const size = numInput(s.size, { min: 4, max: 400, width: '70px', onInput: () => { s.size = numVal(size, 14); changed(false); } });
+      const bold = h('input', { type: 'checkbox', checked: s.bold }); bold.addEventListener('change', () => { s.bold = bold.checked; changed(false); });
+      const italic = h('input', { type: 'checkbox', checked: s.italic }); italic.addEventListener('change', () => { s.italic = italic.checked; changed(false); });
+      const color = h('input', { type: 'color', value: s.color }); color.addEventListener('input', () => { s.color = color.value; changed(false); });
+      const align = select([['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']], s.align, () => { s.align = align.value; changed(false); });
+      const valign = select([['top', '위'], ['middle', '가운데'], ['bottom', '아래']], s.valign, () => { s.valign = valign.value; changed(false); });
+      const shrink = h('input', { type: 'checkbox', checked: s.shrink }); shrink.addEventListener('change', () => { s.shrink = shrink.checked; changed(false); });
+      slotPanel.replaceChildren(
+        h('div', { style: { width: '100%' } }, h('b', {}, '선택한 텍스트 상자'), ta,
+          h('div', { class: 'row' }, h('label', {}, '내용 ', tmode), colSel, h('span', { class: 'note' }, s.tmode === 'excel' ? '{열이름} 형태로 데이터가 들어갑니다' : '')),
+          h('div', { class: 'row' }, h('label', {}, '글꼴 ', font), h('label', {}, '크기(pt) ', size), h('label', {}, bold, '굵게'), h('label', {}, italic, '기울임'), h('label', {}, '색 ', color)),
+          h('div', { class: 'row' }, h('label', {}, '가로 정렬 ', align), h('label', {}, '세로 정렬 ', valign), h('label', {}, shrink, '넘치면 글자 자동 축소'), dup, del)));
+      return;
+    }
     const mode = select([['seq', '순서대로'], ['fixed', '같은 사진 반복(고정)']], s.mode, () => { s.mode = mode.value; changed(); });
     const fixedSel = select([['', '(사진 선택)'], ...list.photos.map((p) => [p.id, p.name])], s.photoId || '', () => { s.photoId = fixedSel.value || null; changed(); });
     fixedSel.hidden = s.mode !== 'fixed';
     const fit = select([['cover', '꽉 채움'], ['contain', '전체 보이게'], ['stretch', '늘리기']], s.fit, () => { s.fit = fit.value; changed(); });
-    slotPanel.replaceChildren(h('b', {}, '선택한 칸: '), h('label', {}, '방식 ', mode), fixedSel, h('label', {}, '맞춤 ', fit),
-      h('button', { class: 'btn sm', type: 'button', onclick: () => { const c = { ...s, id: uid(), x: clamp(s.x + 0.03, 0, 1 - s.w), y: clamp(s.y + 0.03, 0, 1 - s.h) }; slots.push(c); selId = c.id; changed(); } }, '복제'),
-      h('button', { class: 'btn sm danger', type: 'button', onclick: delSel }, '삭제'));
+    slotPanel.replaceChildren(h('b', {}, '선택한 칸: '), h('label', {}, '방식 ', mode), fixedSel, h('label', {}, '맞춤 ', fit), dup, del);
   }
   function renumber() {
     const grouped = [];
@@ -284,13 +364,13 @@ export default async function create(root, app) {
 
   /* ---------- 갱신 ---------- */
   let timer;
-  function changed() {
+  function changed(panel = true) {
     exported = null; expCard.replaceChildren();
     clearTimeout(timer);
     timer = setTimeout(async () => {
       if (!tpl) return;
       try { await drawLayout(); } catch { return; }
-      renderSlotPanel();
+      if (panel) renderSlotPanel();
       await renderOutput();
     }, 30);
   }
@@ -300,7 +380,7 @@ export default async function create(root, app) {
     if (!tpl) return;
     const my = token;
     const seq = seqSlots();
-    sumEl.textContent = `결과 ${outPages.length}쪽 · 순서대로 칸 ${seq.length}개 · 사진 ${list.photos.length}장` +
+    sumEl.textContent = `결과 ${outPages.length}쪽 · 순서대로 칸 ${seq.length}개 · 사진 ${list.photos.length}장 · 텍스트 상자 ${slots.filter(isText).length}개` + (excelSlots().length ? ` · 엑셀 ${data.rows.length}행` : '') +
       (seq.length && list.photos.length > seq.length * Math.max(1, outPages.length ? outPages[outPages.length - 1].cycle + 1 : 1) ? ' (일부 사진은 들어갈 칸이 없습니다: 반복 옵션을 켜세요)' : '');
     expNote.textContent = tpl.kind === 'pptx'
       ? '※ PPTX 템플릿 → PPTX 내보내기는 원본 슬라이드를 그대로 유지합니다. PDF 내보내기는 화면의 근사 렌더링 위에 사진을 얹으므로 원본과 모양이 다를 수 있습니다.'
@@ -331,13 +411,20 @@ export default async function create(root, app) {
   function openPopover(cx, cy, s, op) {
     closePop();
     const key = `${op.cycle}:${op.page}:${s.id}`;
-    const cur = overrides.has(key) ? overrides.get(key) ?? '' : 'default';
-    const sl = select([['default', '(기본 배정)'], ['', '(이 칸 비우기)'], ...list.photos.map((p, i) => [p.id, `${i + 1}. ${p.name}`])], cur === 'default' ? 'default' : cur, () => {
-      if (sl.value === 'default') overrides.delete(key); else overrides.set(key, sl.value);
-      closePop(); renderOutput();
-    });
-    pop = h('div', { class: 'pop' }, h('div', { class: 'note' }, '이 칸에 넣을 사진'), sl);
-    pop.style.left = Math.min(cx, window.innerWidth - 250) + 'px'; pop.style.top = Math.min(cy, window.innerHeight - 100) + 'px';
+    if (isText(s)) {
+      const ta = h('textarea', {}); ta.value = textFor(s, op.cycle);
+      ta.addEventListener('input', () => { textOv.set(key, ta.value); renderOutput(); });
+      pop = h('div', { class: 'pop' }, h('div', { class: 'note' }, '이 쪽의 텍스트 수정'), ta,
+        h('button', { class: 'btn sm', type: 'button', onclick: () => { textOv.delete(key); closePop(); renderOutput(); } }, '기본값으로 되돌리기'));
+    } else {
+      const cur = overrides.has(key) ? overrides.get(key) ?? '' : 'default';
+      const sl = select([['default', '(기본 배정)'], ['', '(이 칸 비우기)'], ...list.photos.map((p, i) => [p.id, `${i + 1}. ${p.name}`])], cur === 'default' ? 'default' : cur, () => {
+        if (sl.value === 'default') overrides.delete(key); else overrides.set(key, sl.value);
+        closePop(); renderOutput();
+      });
+      pop = h('div', { class: 'pop' }, h('div', { class: 'note' }, '이 칸에 넣을 사진'), sl);
+    }
+    pop.style.left = Math.min(cx, window.innerWidth - 250) + 'px'; pop.style.top = Math.min(cy, window.innerHeight - 160) + 'px';
     document.body.append(pop);
     setTimeout(() => document.addEventListener('pointerdown', function f(ev) { if (pop && !pop.contains(ev.target)) { closePop(); } document.removeEventListener('pointerdown', f); }), 0);
   }
@@ -369,8 +456,8 @@ export default async function create(root, app) {
     if (!tpl) return toast('템플릿을 먼저 불러오세요');
     buildOutPages();
     if (!outPages.length) return toast('내보낼 페이지가 없습니다');
-    const items = outPages.map((op) => ({ ...op, items: itemsOf(op) }));
-    if (!items.some((o) => o.items.length)) return toast('칸을 그리고 사진을 넣어 주세요');
+    const items = outPages.map((op) => ({ ...op, items: itemsOf(op), texts: textsOf(op) }));
+    if (!items.some((o) => o.items.length || o.texts.length)) return toast('칸을 그리고 사진이나 텍스트를 넣어 주세요');
     const ctrl = busy(kind === 'pdf' ? 'PDF를 만드는 중…' : 'PPTX를 만드는 중…', { cancelable: false });
     try {
       const opts = { dpi: parseInt(dpiSel.value, 10), quality: parseInt(qual.value, 10) / 100 };
@@ -388,7 +475,7 @@ export default async function create(root, app) {
     token++;
     closePop();
     if (tpl) tpl.dispose && tpl.dispose();
-    tpl = null; slots = []; selId = null; overrides.clear(); outPages = []; exported = null;
+    tpl = null; slots = []; selId = null; overrides.clear(); textOv.clear(); outPages = []; exported = null;
     bigCache.forEach(freeCanvas); bigCache.clear(); smallCache.forEach(freeCanvas); smallCache.clear();
     layoutCard.hidden = true; outCard.hidden = true; pageBar.replaceChildren(); tiles.replaceChildren(); expCard.replaceChildren();
     lcv.width = lcv.height = 1; pcv.width = pcv.height = 1;
@@ -398,6 +485,6 @@ export default async function create(root, app) {
   return {
     title: '템플릿 만들기', acceptsFiles: true,
     addFiles: (files) => list.addFiles(files),
-    clear() { clearTemplate(); list.clear(); },
+    clear() { clearTemplate(); list.clear(); data = { headers: [], rows: [], raw: [] }; renderData(); },
   };
 }

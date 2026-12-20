@@ -5,11 +5,7 @@ import {
 import { PhotoList, OutputOptions, ResultsPanel, busy, numInput, numVal, toast } from '../ui.js';
 
 export default async function create(root, app) {
-  const list = new PhotoList(root, {
-    hint: 'HEIC · RAW · JPG · PNG · WebP · AVIF · GIF · BMP …',
-    extra: h('p', { class: 'note' },
-      'HEIC: 아이폰 사진을 JPG/PNG로 변환합니다. RAW(CR2·NEF·ARW·DNG 등): 브라우저에서 RAW 현상은 불가능하므로 파일 안에 들어있는 고화질 JPEG 미리보기를 꺼내 변환합니다(원본 RAW 센서 데이터가 아님).'),
-  });
+  const list = new PhotoList(root, { hint: false });
   const out = new OutputOptions(root, { title: '2. 변환 형식 · 목표 용량', defaultFormat: 'jpeg', allowKeep: true, sizeDefaultOn: false });
   const useLong = h('input', { type: 'checkbox' });
   const longPx = numInput(2048, { min: 16, max: 16000, width: '90px' });
@@ -46,7 +42,7 @@ export default async function create(root, app) {
   }
 
   return {
-    title: '형식 변환 · 용량', acceptsFiles: true,
+    title: '형식·용량 변환', acceptsFiles: true,
     addFiles: (f) => list.addFiles(f),
     clear() { list.clear(); results.clear(); },
   };

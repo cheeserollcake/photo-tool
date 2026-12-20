@@ -99,3 +99,8 @@ legend{font-weight:700;font-size:13px;padding:0 6px}
   input[type=number]{width:80px}
   .thumb{width:70px;height:70px}
 }
+.chk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);padding:7px 12px;border-radius:9px;cursor:pointer;font-weight:600}
+.chk:has(input:checked){background:var(--brand);border-color:var(--brand);color:#fff}
+.tbl{border-collapse:collapse;font-size:12.5px;display:block;overflow:auto;max-height:180px}
+.tbl td,.tbl th{border:1px solid var(--line);padding:2px 6px;white-space:nowrap}
+.tbl th{background:var(--bg)}

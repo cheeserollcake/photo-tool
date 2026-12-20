@@ -260,7 +260,7 @@ export async function loadPhoto(file) {
   let type = (blob.type || '').toLowerCase();
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) type = 'image/jpeg';
   return {
-    id: uid(), name: file.name, blob, srcSize: file.size, kind, type, w, h: hh,
+    id: uid(), name: file.name, ext: extOf(file.name).toUpperCase(), blob, srcSize: file.size, kind, type, w, h: hh,
     preview: pv, thumbUrl: URL.createObjectURL(tb),
   };
 }

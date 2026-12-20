@@ -125,6 +125,68 @@ export function placement(slot, photo, pageW, pageH) {
   return { dest: { x: slot.x, y: slot.y, w: slot.w, h: slot.h }, src: { sx: (photo.w - cw) / 2, sy: (photo.h - ch) / 2, sw: cw, sh: ch } };
 }
 
+
+/* ================= 텍스트 상자 ================= */
+export const TEXT_FONTS = {
+  sans: { label: '고딕', css: '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",Arial,sans-serif', ppt: '맑은 고딕' },
+  serif: { label: '명조', css: '"Batang","AppleMyungjo","Noto Serif KR","Times New Roman",serif', ppt: '바탕' },
+  mono: { label: '고정폭', css: 'Consolas,"D2Coding","SF Mono",Menlo,monospace', ppt: 'Consolas' },
+};
+let measureCtx = null;
+const fontStr = (spec, pt) => `${spec.italic ? 'italic ' : ''}${spec.bold ? '700' : '400'} ${pt}px ${(TEXT_FONTS[spec.font] || TEXT_FONTS.sans).css}`;
+function wrap(ctx, text, maxW) {
+  const out = [];
+  for (const para of String(text).split(/\r?\n/)) {
+    let line = '';
+    for (const ch of para) {
+      const t = line + ch;
+      if (ctx.measureText(t).width > maxW && line) {
+        const sp = line.lastIndexOf(' ');
+        if (sp > 0 && ch !== ' ') { out.push(line.slice(0, sp)); line = line.slice(sp + 1) + ch; }
+        else { out.push(line); line = ch.trim() ? ch : ''; }
+      } else line = t;
+    }
+    out.push(line);
+  }
+  return out;
+}
+// 칸 크기(pt)에 맞춰 줄바꿈하고, shrink가 켜져 있으면 넘칠 때 글자 크기를 줄임
+export function layoutText(spec, text, wPt, hPt) {
+  measureCtx ||= document.createElement('canvas').getContext('2d');
+  let pt = Math.max(4, spec.size || 14), lines;
+  for (let i = 0; i < 60; i++) {
+    measureCtx.font = fontStr(spec, pt);
+    lines = wrap(measureCtx, text, wPt);
+    const tooTall = lines.length * pt * 1.25 > hPt + 0.5;
+    if (!spec.shrink || !tooTall || pt <= 4) break;
+    pt *= 0.94;
+  }
+  return { lines, fontPt: pt, lineH: pt * 1.25 };
+}
+// 현재 캔버스 좌표계에서 (x,y,w,h) 칸에 글자를 그림. unit = 1pt가 몇 px인지
+export function drawTextBox(ctx, spec, text, x, y, w, h, unit) {
+  if (!text) return;
+  const wPt = w / unit, hPt = h / unit;
+  const L = layoutText(spec, text, wPt, hPt);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.translate(x, y); ctx.scale(unit, unit);
+  ctx.font = fontStr(spec, L.fontPt); ctx.fillStyle = spec.color || '#000'; ctx.textBaseline = 'top';
+  ctx.textAlign = spec.align === 'center' ? 'center' : spec.align === 'right' ? 'right' : 'left';
+  const tx = spec.align === 'center' ? wPt / 2 : spec.align === 'right' ? wPt : 0;
+  const total = L.lines.length * L.lineH;
+  let ty = spec.valign === 'middle' ? (hPt - total) / 2 : spec.valign === 'bottom' ? hPt - total : 0;
+  for (const ln of L.lines) { ctx.fillText(ln, tx, ty + (L.lineH - L.fontPt) / 2); ty += L.lineH; }
+  ctx.restore();
+}
+function textCanvas(spec, text, wPt, hPt, dpi) {
+  const unit = Math.min(Math.max(dpi, 200), 400) / 72;
+  const c = makeCanvas(Math.max(1, wPt * unit), Math.max(1, hPt * unit));
+  drawTextBox(c.getContext('2d'), spec, text, 0, 0, c.width, c.height, unit);
+  return c;
+}
+const escXml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 // 사진을 배치 크기에 맞춰 축소(해상도 = dpi)한 JPEG 바이트로 만든다
 async function prepareJpeg(photo, place, pageW, pageH, dpi, quality, cache) {
   const d = place.dest, s = place.src;
@@ -173,18 +235,26 @@ export async function exportPdf(tpl, outPages, { dpi, quality }, ctrl) {
       page.drawImage(bgImages.get(op.page), { x: 0, y: 0, width: W, height: H });
     }
     const vw = rot === 90 || rot === 270 ? H : W, vh = rot === 90 || rot === 270 ? W : H;
-    for (const it of op.items) {
-      const pl = placement(it.slot, it.photo, vw, vh);
-      const rec = await prepareJpeg(it.photo, pl, vw, vh, dpi, quality, imgCache);
-      if (!embImgs.has(rec.key)) embImgs.set(rec.key, await out.embedJpg(rec.bytes));
-      const img = embImgs.get(rec.key);
-      const vx = pl.dest.x * vw, vy = pl.dest.y * vh, ws = pl.dest.w * vw, hs = pl.dest.h * vh;
+    const put = (img, d) => {
+      const vx = d.x * vw, vy = d.y * vh, ws = d.w * vw, hs = d.h * vh;
       let o = { width: ws, height: hs };
       if (rot === 0) o = { ...o, x: vx, y: H - vy - hs };
       else if (rot === 90) o = { ...o, x: vy + hs, y: vx, rotate: degrees(90) };
       else if (rot === 180) o = { ...o, x: W - vx, y: vy + hs, rotate: degrees(180) };
       else o = { ...o, x: W - vy - hs, y: H - vx, rotate: degrees(270) };
       page.drawImage(img, o);
+    };
+    for (const it of op.items) {
+      const pl = placement(it.slot, it.photo, vw, vh);
+      const rec = await prepareJpeg(it.photo, pl, vw, vh, dpi, quality, imgCache);
+      if (!embImgs.has(rec.key)) embImgs.set(rec.key, await out.embedJpg(rec.bytes));
+      put(embImgs.get(rec.key), pl.dest);
+    }
+    for (const t of op.texts || []) {
+      if (!t.text) continue;
+      const c = textCanvas(t.slot, t.text, t.slot.w * vw, t.slot.h * vh, dpi);
+      const b = await canvasBlob(c, 'image/png'); freeCanvas(c);
+      put(await out.embedPng(new Uint8Array(await b.arrayBuffer())), t.slot);
     }
   }
   ctrl.set(outPages.length, outPages.length, '파일 만드는 중…');
@@ -221,6 +291,12 @@ async function exportPptxFromPdf(tpl, outPages, { dpi, quality }, ctrl) {
       const rec = await prepareJpeg(it.photo, pl, pg.wPt, pg.hPt, dpi, quality, imgCache);
       if (!rec.data) rec.data = (await blobToDataURL(rec.blob)).replace(/^data:/, '');
       slide.addImage({ data: rec.data, x: (pl.dest.x * pg.wPt) / 72, y: (pl.dest.y * pg.hPt) / 72, w: (pl.dest.w * pg.wPt) / 72, h: (pl.dest.h * pg.hPt) / 72 });
+    }
+    for (const t of op.texts || []) {
+      if (!t.text) continue;
+      const c = textCanvas(t.slot, t.text, t.slot.w * pg.wPt, t.slot.h * pg.hPt, dpi);
+      const b = await canvasBlob(c, 'image/png'); freeCanvas(c);
+      slide.addImage({ data: (await blobToDataURL(b)).replace(/^data:/, ''), x: (t.slot.x * pg.wPt) / 72, y: (t.slot.y * pg.hPt) / 72, w: (t.slot.w * pg.wPt) / 72, h: (t.slot.h * pg.hPt) / 72 });
     }
   }
   ctrl.set(outPages.length, outPages.length, '파일 만드는 중…');
@@ -287,7 +363,7 @@ async function exportPptxFromPptx(tpl, outPages, { dpi, quality }, ctrl) {
       sldIdEl.setAttributeNS(NS_R, (sldIds[0].getAttributeNodeNS(NS_R, 'id')?.prefix || 'r') + ':id', rid);
     }
     newOrder.push(sldIdEl);
-    if (!op.items.length) continue;
+    if (!op.items.length && !(op.texts || []).some((t) => t.text)) continue;
     // 슬라이드 XML과 관계 파일 수정
     const sdoc = parse(await getTxt(slidePath));
     const tree = sdoc.getElementsByTagNameNS('*', 'spTree')[0];
@@ -310,6 +386,21 @@ async function exportPptxFromPptx(tpl, outPages, { dpi, quality }, ctrl) {
         `<p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
         `<p:spPr><a:xfrm><a:off x="${Math.round(pl.dest.x * tpl.cx)}" y="${Math.round(pl.dest.y * tpl.cy)}"/><a:ext cx="${Math.round(pl.dest.w * tpl.cx)}" cy="${Math.round(pl.dest.h * tpl.cy)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`).documentElement;
       const node = sdoc.importNode(pic, true);
+      const ext = [...tree.children].find((c) => c.localName === 'extLst');
+      if (ext) tree.insertBefore(node, ext); else tree.appendChild(node);
+    }
+    for (const t of op.texts || []) {
+      if (!t.text) continue;
+      const L = layoutText(t.slot, t.text, t.slot.w * pg.wPt, t.slot.h * pg.hPt);
+      const face = (TEXT_FONTS[t.slot.font] || TEXT_FONTS.sans).ppt;
+      const algn = t.slot.align === 'center' ? 'ctr' : t.slot.align === 'right' ? 'r' : 'l';
+      const anchor = t.slot.valign === 'middle' ? 'ctr' : t.slot.valign === 'bottom' ? 'b' : 't';
+      const color = (t.slot.color || '#000000').replace('#', '').toUpperCase();
+      const paras = String(t.text).split(/\r?\n/).map((ln) => `<a:p><a:pPr algn="${algn}"/>${ln ? `<a:r><a:rPr lang="ko-KR" sz="${Math.round(L.fontPt * 100)}" b="${t.slot.bold ? 1 : 0}" i="${t.slot.italic ? 1 : 0}" dirty="0"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="${escXml(face)}"/><a:ea typeface="${escXml(face)}"/></a:rPr><a:t>${escXml(ln)}</a:t></a:r>` : ''}<a:endParaRPr lang="ko-KR" sz="${Math.round(L.fontPt * 100)}"/></a:p>`).join('');
+      const sp = parse(`<p:sp xmlns:p="${NS_P}" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><p:nvSpPr><p:cNvPr id="${++maxShape}" name="텍스트 ${maxShape}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
+        `<p:spPr><a:xfrm><a:off x="${Math.round(t.slot.x * tpl.cx)}" y="${Math.round(t.slot.y * tpl.cy)}"/><a:ext cx="${Math.round(t.slot.w * tpl.cx)}" cy="${Math.round(t.slot.h * tpl.cy)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>` +
+        `<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="${anchor}"><a:noAutofit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`).documentElement;
+      const node = sdoc.importNode(sp, true);
       const ext = [...tree.children].find((c) => c.localName === 'extLst');
       if (ext) tree.insertBefore(node, ext); else tree.appendChild(node);
     }

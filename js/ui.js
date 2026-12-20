@@ -65,7 +65,7 @@ export class PhotoList {
     this.input = h('input', { type: 'file', multiple, accept, hidden: true });
     this.drop = h('div', { class: 'drop', tabindex: 0, role: 'button' },
       h('div', {}, h('b', {}, '사진을 끌어놓거나 눌러서 선택'), ' (여러 장 가능)'),
-      h('div', { class: 'note' }, hint || 'JPG · PNG · WebP · HEIC · RAW(미리보기 추출) 지원  /  붙여넣기(Ctrl+V)도 가능'));
+      hint === false ? null : h('div', { class: 'note' }, hint || 'JPG · PNG · WebP · HEIC · RAW(미리보기 추출) 지원  /  붙여넣기(Ctrl+V)도 가능'));
     this.thumbs = h('div', { class: 'thumbs' });
     this.errs = h('div', { class: 'errs' });
     this.count = h('span', { class: 'note' });
@@ -109,10 +109,10 @@ export class PhotoList {
     this.render(); if (!silent) this.onChange(this.photos);
   }
   render() {
-    this.thumbs.replaceChildren(...this.photos.map((p) => h('div', { class: 'thumb', title: `${p.name} (${p.w}×${p.h})` },
+    this.thumbs.replaceChildren(...this.photos.map((p) => h('div', { class: 'thumb', title: `${p.name} (${p.ext} ${p.w}×${p.h})` },
       h('img', { src: p.thumbUrl, alt: '', draggable: false }),
       h('button', { type: 'button', 'aria-label': '삭제', onclick: () => this.remove(p.id) }, '×'),
-      h('small', {}, `${p.w}×${p.h}`))));
+      h('small', {}, `${p.ext || ''} ${p.w}×${p.h}`))));
     const raw = this.photos.filter((p) => p.kind === 'raw').length;
     this.count.textContent = this.photos.length ? `${this.photos.length}장` + (raw ? ` (RAW ${raw}장은 내장 JPEG 미리보기 사용)` : '') : '';
     this.clearBtn.hidden = !this.photos.length;
@@ -124,8 +124,8 @@ export class OutputOptions {
   constructor(root, { title = '저장 형식 · 용량', defaultFormat = 'keep', allowKeep = true, sizeDefaultOn = false } = {}) {
     const fmts = [...(allowKeep ? [['keep', '원본 형식 유지']] : []), ['jpeg', 'JPG'], ['png', 'PNG'], ['webp', 'WebP']];
     this.fmt = select(fmts, defaultFormat, () => this.sync());
-    this.q = h('input', { type: 'range', min: 40, max: 100, value: 92 });
-    this.qv = h('span', { class: 'note' }, '92');
+    this.q = h('input', { type: 'range', min: 40, max: 100, value: 100 });
+    this.qv = h('span', { class: 'note' }, '100');
     this.q.addEventListener('input', () => (this.qv.textContent = this.q.value));
     this.useMax = h('input', { type: 'checkbox' });
     this.useMax.checked = sizeDefaultOn;
