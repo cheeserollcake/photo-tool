@@ -1,4 +1,5 @@
 // tpl-io.js — 템플릿(PDF/PPTX) 읽기, 사진 배치 계산, PDF/PPTX 내보내기
+import { createPptxRenderer } from './pptx-render.js';
 import { libs, makeCanvas, freeCanvas, freeBitmap, decodeFull, drawImageHQ, canvasBlob, blobToDataURL } from './core.js';
 
 const EMU = 12700; // 1pt = 12700 EMU
@@ -79,9 +80,14 @@ async function loadPptx(name, bytes) {
   let thumb = null;
   const tf = zip.file('docProps/thumbnail.jpeg') || zip.file('docProps/thumbnail.jpg') || zip.file('docProps/thumbnail.png');
   if (tf) { try { thumb = await createImageBitmap(new Blob([await tf.async('uint8array')])); } catch { /* 무시 */ } }
+  const renderer = createPptxRenderer(zip, slidePaths, cx, cy);
   return {
     kind: 'pptx', name, bytes, pages, slidePaths, zip, thumb, cx, cy,
-    async render(i, widthPx, { guides = true } = {}) {
+    async render(i, widthPx, opts = {}) {
+      try { return await renderer.render(i, widthPx); } catch (e) { console.warn('PPTX 렌더링 실패, 간이 표시로 대체', e); }
+      return this.legacyRender(i, widthPx, opts);
+    },
+    async legacyRender(i, widthPx, { guides = true } = {}) {
       const pg = pages[i];
       const c = makeCanvas(widthPx, widthPx * (pg.hPt / pg.wPt));
       const ctx = c.getContext('2d');

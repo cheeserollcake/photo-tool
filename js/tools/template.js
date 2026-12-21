@@ -89,14 +89,14 @@ export default async function create(root, app) {
   const sortRow = h('div', { class: 'row' }, h('span', { class: 'note' }, '순서:'),
     h('button', { class: 'btn sm', type: 'button', onclick: () => { list.photos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); list.render(); overrides.clear(); changed(); } }, '이름순 정렬'),
     h('button', { class: 'btn sm', type: 'button', onclick: () => { list.photos.reverse(); list.render(); overrides.clear(); changed(); } }, '순서 뒤집기'));
-  const list = new PhotoList(root, { title: '4. 넣을 사진 불러오기', extra: sortRow, onChange: () => { overrides.clear(); changed(); } });
+  const list = new PhotoList(root, { title: '4. 넣을 사진 불러오기', extra: sortRow, sortable: true, onChange: () => { overrides.clear(); changed(); }, onReorder: () => changed() });
 
   /* ---------- 4. 결과 미리보기 / 내보내기 ---------- */
   const repeat = h('input', { type: 'checkbox', checked: true });
   repeat.addEventListener('change', () => { overrides.clear(); changed(); });
   const dpiSel = select([['100', '100 dpi (작은 용량)'], ['150', '150 dpi'], ['200', '200 dpi (권장)'], ['300', '300 dpi (인쇄용)']], '200');
-  const qual = h('input', { type: 'range', min: 50, max: 100, value: 85 });
-  const qualV = h('span', { class: 'note' }, '85');
+  const qual = h('input', { type: 'range', min: 50, max: 100, value: 100 });
+  const qualV = h('span', { class: 'note' }, '100');
   qual.addEventListener('input', () => (qualV.textContent = qual.value));
   const tiles = h('div', { class: 'tilebar' });
   const pcv = h('canvas', {});
@@ -421,7 +421,7 @@ export default async function create(root, app) {
     sumEl.textContent = `결과 ${outPages.length}쪽 · 순서대로 칸 ${seq.length}개 · 사진 ${list.photos.length}장 · 텍스트 상자 ${slots.filter(isText).length}개` + (excelSlots().length ? ` · 엑셀 ${data.rows.length}행` : '') +
       (seq.length && list.photos.length > seq.length * Math.max(1, outPages.length ? outPages[outPages.length - 1].cycle + 1 : 1) ? ' (일부 사진은 들어갈 칸이 없습니다: 반복 옵션을 켜세요)' : '');
     expNote.textContent = tpl.kind === 'pptx'
-      ? '※ PPTX 템플릿 → PPTX 내보내기는 원본 슬라이드를 그대로 유지합니다. PDF 내보내기는 화면의 근사 렌더링 위에 사진을 얹으므로 원본과 모양이 다를 수 있습니다.'
+      ? '※ PPTX 템플릿 → PPTX 내보내기는 원본 슬라이드를 그대로 유지합니다. PDF 내보내기는 화면에 그려진 슬라이드(간이 렌더링) 위에 사진을 얹으므로 글꼴·효과가 원본과 다를 수 있습니다.'
       : '※ PDF 템플릿 → PDF 내보내기는 원본 벡터/글자를 그대로 유지합니다. PPTX 내보내기는 각 PDF 쪽이 이미지 배경으로 들어가 글자 편집은 불가합니다.';
     tiles.replaceChildren();
     for (let n = 0; n < outPages.length; n++) {
@@ -475,7 +475,7 @@ export default async function create(root, app) {
       tpl = await loadTemplate(file);
       token++;
       curPage = 0; slots = []; selId = null; extra.clear(); overrides.clear(); outSel = 0;
-      tplInfo.textContent = `${tpl.name} · ${tpl.kind.toUpperCase()} · ${tpl.pages.length}쪽` + (tpl.kind === 'pptx' ? ' (PPTX는 칸 위치 확인용 간이 화면으로 표시됩니다. 내보내기 결과는 원본 슬라이드에 사진을 얹은 것입니다)' : '');
+      tplInfo.textContent = `${tpl.name} · ${tpl.kind.toUpperCase()} · ${tpl.pages.length}쪽` + (tpl.kind === 'pptx' ? ' (화면은 간이 렌더링이며, PPTX로 내보내면 원본 슬라이드에 사진·텍스트만 얹습니다)' : '');
       layoutCard.hidden = false;
       pageBar.replaceChildren();
       pageBar.hidden = tpl.pages.length < 2;

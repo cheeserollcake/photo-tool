@@ -60,8 +60,8 @@ export function radioGroup(name, options, value, onChange) {
 
 /* ---------- 사진 불러오기 목록 ---------- */
 export class PhotoList {
-  constructor(root, { title = '1. 사진 불러오기', hint = '', multiple = true, accept = ACCEPT, onChange = () => {}, extra } = {}) {
-    this.photos = []; this.onChange = onChange; this.multiple = multiple;
+  constructor(root, { title = '1. 사진 불러오기', hint = '', multiple = true, accept = ACCEPT, onChange = () => {}, extra, sortable = false, onReorder } = {}) {
+    this.photos = []; this.onChange = onChange; this.multiple = multiple; this.sortable = sortable; this.onReorder = onReorder || onChange;
     this.input = h('input', { type: 'file', multiple, accept, hidden: true });
     this.drop = h('div', { class: 'drop', tabindex: 0, role: 'button' },
       h('div', {}, h('b', {}, '사진을 끌어놓거나 눌러서 선택'), ' (여러 장 가능)'),
@@ -108,11 +108,30 @@ export class PhotoList {
     this.photos.forEach(disposePhoto); this.photos = []; this.errs.textContent = '';
     this.render(); if (!silent) this.onChange(this.photos);
   }
+  move(from, to) {
+    if (from === to || from < 0 || to < 0 || to >= this.photos.length) return;
+    const [p] = this.photos.splice(from, 1);
+    this.photos.splice(to, 0, p);
+    this.render(); this.onReorder(this.photos);
+  }
   render() {
-    this.thumbs.replaceChildren(...this.photos.map((p) => h('div', { class: 'thumb', title: `${p.name} (${p.ext} ${p.w}×${p.h})` },
-      h('img', { src: p.thumbUrl, alt: '', draggable: false }),
-      h('button', { type: 'button', 'aria-label': '삭제', onclick: () => this.remove(p.id) }, '×'),
-      h('small', {}, `${p.ext || ''} ${p.w}×${p.h}`))));
+    this.thumbs.replaceChildren(...this.photos.map((p, idx) => {
+      const el = h('div', { class: 'thumb', title: `${p.name} (${p.ext} ${p.w}×${p.h})` },
+        h('img', { src: p.thumbUrl, alt: '', draggable: false }),
+        h('button', { type: 'button', 'aria-label': '삭제', onclick: () => this.remove(p.id) }, '×'),
+        h('small', {}, `${p.ext || ''} ${p.w}×${p.h}`),
+        this.sortable ? h('span', { class: 'ord' }, idx + 1) : null,
+        this.sortable ? h('span', { class: 'mv' }, h('button', { type: 'button', onclick: () => this.move(idx, idx - 1) }, '‹'), h('button', { type: 'button', onclick: () => this.move(idx, idx + 1) }, '›')) : null);
+      if (this.sortable) {
+        el.draggable = true; el.classList.add('sortable');
+        el.addEventListener('dragstart', (e) => { this.dragIdx = idx; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(idx)); } catch { /* 무시 */ } el.classList.add('dragging'); });
+        el.addEventListener('dragend', () => { el.classList.remove('dragging'); this.thumbs.querySelectorAll('.dragover').forEach((x) => x.classList.remove('dragover')); });
+        el.addEventListener('dragover', (e) => { if (this.dragIdx == null) return; e.preventDefault(); el.classList.add('dragover'); });
+        el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+        el.addEventListener('drop', (e) => { if (this.dragIdx == null) return; e.preventDefault(); e.stopPropagation(); const from = this.dragIdx; this.dragIdx = null; this.move(from, idx); });
+      }
+      return el;
+    }));
     const raw = this.photos.filter((p) => p.kind === 'raw').length;
     this.count.textContent = this.photos.length ? `${this.photos.length}장` + (raw ? ` (RAW ${raw}장은 내장 JPEG 미리보기 사용)` : '') : '';
     this.clearBtn.hidden = !this.photos.length;
