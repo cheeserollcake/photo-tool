@@ -9,6 +9,7 @@ const BIG_W = 900, SMALL_W = 200;
 export default async function create(root, app) {
   let tpl = null, token = 0;
   let slots = [], selId = null, curPage = 0;
+  const extra = new Set(); // 추가로 선택된 칸(여러 칸 선택)
   let overrides = new Map(), outPages = [], outSel = 0, exported = null;
   const textOv = new Map(); // 결과 미리보기에서 직접 고친 텍스트
   let data = { headers: [], rows: [], raw: [] };
@@ -35,6 +36,7 @@ export default async function create(root, app) {
   const defMode = radioGroup('tp-defmode', [['seq', '순서대로(사진 1, 2, 3…)'], ['fixed', '같은 사진 반복(고정)']], 'seq');
   const gCols = numInput(1, { min: 1, max: 12, width: '60px' }), gRows = numInput(1, { min: 1, max: 12, width: '60px' });
   const defFit = select([['cover', '칸을 꽉 채움(넘치는 부분 잘림)'], ['contain', '칸 안에 전체가 보이게'], ['stretch', '칸에 맞춰 늘리기']], 'cover');
+  const multiMode = h('input', { type: 'checkbox' });
   const slotPanel = h('div', { class: 'row' });
   const layoutCard = h('div', { class: 'card', hidden: true },
     h('h2', {}, '2. 사진이 들어갈 칸 지정'),
@@ -42,11 +44,12 @@ export default async function create(root, app) {
     h('div', { class: 'row' }, h('span', { class: 'note' }, '새로 그릴 것:'), defKind),
     h('div', { class: 'row' }, h('span', { class: 'note' }, '사진 칸 기본값:'), defMode, h('label', {}, '맞춤 ', defFit)),
     h('div', { class: 'row' }, h('label', {}, '한 번에 격자로 나누기 ', gCols, '열 ×', gRows, '행'), h('span', { class: 'note' }, '(드래그한 영역을 격자로 분할)')),
+    h('div', { class: 'row' }, h('label', {}, multiMode, '여러 칸 선택 모드'), h('span', { class: 'note' }, '(Shift/Ctrl+클릭도 가능 · 여러 칸을 선택하면 정렬 버튼이 나옵니다)')),
     pageBar, h('div', { class: 'stage' }, lcv), slotPanel,
     h('div', { class: 'row' },
       h('button', { class: 'btn sm', type: 'button', onclick: () => renumber() }, '번호 다시 매기기(위→아래, 왼쪽→오른쪽)'),
       h('button', { class: 'btn sm', type: 'button', onclick: () => copyToAllPages() }, '현재 페이지의 칸을 모든 페이지에 복사'),
-      h('button', { class: 'btn sm danger', type: 'button', onclick: () => { slots = slots.filter((s) => s.page !== curPage); selId = null; changed(); } }, '이 페이지 칸 모두 삭제')));
+      h('button', { class: 'btn sm danger', type: 'button', onclick: () => { slots = slots.filter((s) => s.page !== curPage); selId = null; extra.clear(); changed(); } }, '이 페이지 칸 모두 삭제')));
   root.append(layoutCard);
 
   /* ---------- 엑셀 데이터 ---------- */
@@ -142,11 +145,14 @@ export default async function create(root, app) {
   const byOrder = (a, b) => a.page - b.page || slots.indexOf(a) - slots.indexOf(b);
   const seqSlots = () => slots.filter((s) => !isText(s) && s.mode === 'seq').sort(byOrder);
   const excelSlots = () => slots.filter((s) => isText(s) && s.tmode === 'excel').sort(byOrder);
+  // 같은 열(들)을 쓰는 텍스트 상자끼리만 하나의 순서를 공유 → 열마다 독립적으로 데이터가 넘어감
+  const excelGroup = (s) => [...new Set([...(s.text || '').matchAll(/\{([^}]+)\}/g)].map((m) => m[1].trim()))].sort().join('|');
+  const groupSlots = (slot) => { const g = excelGroup(slot); return excelSlots().filter((q) => excelGroup(q) === g); };
   function textFor(slot, cycle) {
     const key = `${cycle}:${slot.page}:${slot.id}`;
     if (textOv.has(key)) return textOv.get(key);
     if (slot.tmode !== 'excel') return slot.text || '';
-    const ex = excelSlots();
+    const ex = groupSlots(slot);
     const row = data.rows[cycle * ex.length + ex.indexOf(slot)];
     if (!row) return '';
     return (slot.text || '').replace(/\{([^}]+)\}/g, (m, name) => { const i = data.headers.indexOf(name.trim()); return i >= 0 ? row[i] : m; });
@@ -166,7 +172,7 @@ export default async function create(root, app) {
     let cycles = 1;
     if (repeat.checked) {
       if (k > 0) cycles = Math.max(cycles, Math.ceil(list.photos.length / k));
-      if (ex.length > 0) cycles = Math.max(cycles, Math.ceil(data.rows.length / ex.length));
+      for (const g of new Set(ex.map(excelGroup))) cycles = Math.max(cycles, Math.ceil(data.rows.length / ex.filter((q) => excelGroup(q) === g).length));
     }
     for (let c = 0; c < cycles; c++) for (let i = 0; i < tpl.pages.length; i++) {
       const ps = [...seq, ...ex].filter((s) => s.page === i);
@@ -204,18 +210,18 @@ export default async function create(root, app) {
       }
       if (txt) drawTextBox(ctx, s, txt, x, y, w, hh, W / pg.wPt);
       if (guides) {
-        const sel = s.id === selId;
+        const sel = isSelected(s);
         const filled = ph || txt;
         ctx.fillStyle = filled ? 'rgba(47,91,234,.06)' : 'rgba(47,91,234,.18)';
         if (!filled) ctx.fillRect(x, y, w, hh);
         ctx.strokeStyle = sel ? '#f59e0b' : '#2f5bea'; ctx.lineWidth = sel ? 3 : 1.5; ctx.strokeRect(x, y, w, hh);
-        const label = isText(s) ? (s.tmode === 'excel' ? `T${excelSlots().indexOf(s) + 1}` : 'T') : s.mode === 'seq' ? `#${seq.indexOf(s) + 1}` : '고정';
+        const label = isText(s) ? (s.tmode === 'excel' ? `T${groupSlots(s).indexOf(s) + 1}` : 'T') : s.mode === 'seq' ? `#${seq.indexOf(s) + 1}` : '고정';
         const fs = Math.max(12, W / 55);
         ctx.font = `700 ${fs}px sans-serif`;
         const tw = ctx.measureText(label).width + 8;
         ctx.fillStyle = sel ? '#f59e0b' : '#2f5bea'; ctx.fillRect(x, y, tw, fs + 6);
         ctx.fillStyle = '#fff'; ctx.textBaseline = 'top'; ctx.fillText(label, x + 4, y + 3);
-        if (sel) {
+        if (sel && !extra.size) {
           ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
           for (const [cx, cy] of [[x, y], [x + w, y], [x, y + hh], [x + w, y + hh]]) { ctx.beginPath(); ctx.rect(cx - 6, cy - 6, 12, 12); ctx.fill(); ctx.stroke(); }
         }
@@ -232,7 +238,7 @@ export default async function create(root, app) {
     const tilesEls = [];
     for (let i = 0; i < tpl.pages.length; i++) {
       const cv = h('canvas', {});
-      const t = h('div', { class: 'tile' + (i === curPage ? ' on' : ''), onclick: async () => { curPage = i; selId = null; await refreshLayout(); } }, cv, h('span', {}, `${i + 1}쪽`));
+      const t = h('div', { class: 'tile' + (i === curPage ? ' on' : ''), onclick: async () => { curPage = i; selId = null; extra.clear(); await refreshLayout(); } }, cv, h('span', {}, `${i + 1}쪽`));
       tilesEls.push({ cv, i });
       pageBar.append(t);
     }
@@ -250,13 +256,21 @@ export default async function create(root, app) {
 
   /* ---------- 칸 편집 조작 ---------- */
   const sel = () => slots.find((s) => s.id === selId);
+  const isSelected = (q) => q.id === selId || extra.has(q.id);
+  const selectedSlots = () => slots.filter(isSelected);
+  function toggleSel(q) {
+    if (q.id === selId) { if (extra.size) { selId = [...extra][0]; extra.delete(selId); } else selId = null; }
+    else if (extra.has(q.id)) extra.delete(q.id);
+    else if (selId == null) selId = q.id;
+    else extra.add(q.id);
+  }
   function local(e) { const b = lcv.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height, bw: b.width, bh: b.height }; }
   let drag = null;
   lcv.addEventListener('pointerdown', (e) => {
     if (!tpl) return;
     const p = local(e);
     const s = sel();
-    if (s && s.page === curPage) {
+    if (s && s.page === curPage && !extra.size) {
       const tol = 14 / p.bw, tolY = 14 / p.bh;
       for (const [k, cx, cy] of [['nw', s.x, s.y], ['ne', s.x + s.w, s.y], ['sw', s.x, s.y + s.h], ['se', s.x + s.w, s.y + s.h]]) {
         if (Math.abs(p.x - cx) < tol && Math.abs(p.y - cy) < tolY) {
@@ -266,11 +280,16 @@ export default async function create(root, app) {
       }
     }
     const hit = [...slots].reverse().find((q) => q.page === curPage && p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
+    const multi = e.shiftKey || e.ctrlKey || e.metaKey || multiMode.checked;
+    if (hit && multi) {
+      toggleSel(hit); renderSlotPanel(); drawLayout(); e.preventDefault(); return;
+    }
     if (hit) {
-      selId = hit.id; drag = { kind: 'move', px: p.x, py: p.y, o: { x: hit.x, y: hit.y }, slot: hit };
+      if (!isSelected(hit)) { selId = hit.id; extra.clear(); }
+      drag = { kind: 'move', px: p.x, py: p.y, items: selectedSlots().map((q) => ({ q, x: q.x, y: q.y })) };
       renderSlotPanel(); drawLayout();
     } else {
-      selId = null;
+      selId = null; extra.clear();
       drag = { kind: 'new', ax: clamp(p.x, 0, 1), ay: clamp(p.y, 0, 1), slot: null };
       renderSlotPanel(); drawLayout();
     }
@@ -280,8 +299,9 @@ export default async function create(root, app) {
     if (!drag) return;
     const p = local(e);
     if (drag.kind === 'move') {
-      const s = drag.slot;
-      s.x = clamp(drag.o.x + p.x - drag.px, 0, 1 - s.w); s.y = clamp(drag.o.y + p.y - drag.py, 0, 1 - s.h);
+      let dx = p.x - drag.px, dy = p.y - drag.py;
+      for (const it of drag.items) { dx = clamp(dx, -it.x, 1 - it.q.w - it.x); dy = clamp(dy, -it.y, 1 - it.q.h - it.y); }
+      for (const it of drag.items) { it.q.x = it.x + dx; it.q.y = it.y + dy; }
     } else {
       if (drag.kind === 'new') {
         if (Math.abs(p.x - drag.ax) < 0.01 && Math.abs(p.y - drag.ay) < 0.01) return;
@@ -298,7 +318,7 @@ export default async function create(root, app) {
   const endDrag = () => {
     if (!drag) return;
     const d = drag; drag = null;
-    if (d.slot && d.slot.w < 0.02 && d.slot.h < 0.02) { slots = slots.filter((s) => s !== d.slot); selId = null; }
+    if (d.slot && d.slot.w < 0.02 && d.slot.h < 0.02) { slots = slots.filter((s) => s !== d.slot); selId = null; extra.clear(); }
     else if (d.slot && d.isNew) {
       const cols = Math.max(1, Math.round(numVal(gCols, 1))), rows = Math.max(1, Math.round(numVal(gRows, 1)));
       const s = d.slot;
@@ -306,18 +326,36 @@ export default async function create(root, app) {
         slots = slots.filter((q) => q !== s);
         const gap = 0.008, cw = (s.w - gap * (cols - 1)) / cols, ch = (s.h - gap * (rows - 1)) / rows;
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) slots.push({ ...s, id: uid(), x: s.x + c * (cw + gap), y: s.y + r * (ch + gap), w: cw, h: ch, split: true });
-        selId = null;
+        selId = null; extra.clear();
       }
     }
     changed();
   };
   lcv.addEventListener('pointerup', endDrag);
   lcv.addEventListener('pointercancel', endDrag);
-  lcv.addEventListener('keydown', (e) => { if ((e.key === 'Delete' || e.key === 'Backspace') && selId) { e.preventDefault(); delSel(); } });
-  function delSel() { slots = slots.filter((s) => s.id !== selId); selId = null; changed(); }
+  lcv.addEventListener('keydown', (e) => { if ((e.key === 'Delete' || e.key === 'Backspace') && (selId || extra.size)) { e.preventDefault(); delSel(); } });
+  function delSel() { slots = slots.filter((s) => !isSelected(s)); selId = null; extra.clear(); changed(); }
 
   function renderSlotPanel() {
     const s = sel();
+    if (extra.size) {
+      const g = selectedSlots(), prim = s;
+      const al = (fn) => () => {
+        const x0 = Math.min(...g.map((q) => q.x)), x1 = Math.max(...g.map((q) => q.x + q.w)), y0 = Math.min(...g.map((q) => q.y)), y1 = Math.max(...g.map((q) => q.y + q.h));
+        g.forEach((q) => fn(q, x0, x1, y0, y1)); changed();
+      };
+      const b = (t, f) => h('button', { class: 'btn sm', type: 'button', onclick: al(f) }, t);
+      slotPanel.replaceChildren(h('div', { style: { width: '100%' } },
+        h('b', {}, `${g.length}개 칸 선택됨 — 맞춤`),
+        h('div', { class: 'row' },
+          b('⇤ 왼쪽 맞춤', (q, a) => (q.x = a)), b('↔ 가로 가운데', (q, a, c) => (q.x = (a + c) / 2 - q.w / 2)), b('⇥ 오른쪽 맞춤', (q, a, c) => (q.x = c - q.w)),
+          b('⤒ 위쪽 맞춤', (q, a, c, d) => (q.y = d)), b('↕ 세로 가운데', (q, a, c, d, f) => (q.y = (d + f) / 2 - q.h / 2)), b('⤓ 아래쪽 맞춤', (q, a, c, d, f) => (q.y = f - q.h))),
+        h('div', { class: 'row' },
+          b('너비 같게(첫 선택 기준)', (q) => { q.w = Math.min(prim.w, 1 - q.x); }), b('높이 같게(첫 선택 기준)', (q) => { q.h = Math.min(prim.h, 1 - q.y); }),
+          h('button', { class: 'btn sm', type: 'button', onclick: () => { extra.clear(); renderSlotPanel(); drawLayout(); } }, '선택 해제'),
+          h('button', { class: 'btn sm danger', type: 'button', onclick: delSel }, '선택한 칸 삭제'))));
+      return;
+    }
     if (!s) { slotPanel.replaceChildren(h('span', { class: 'note' }, `이 페이지의 칸 ${slots.filter((q) => q.page === curPage).length}개 · 칸을 누르면 상세 설정이 나옵니다.`)); return; }
     const dup = h('button', { class: 'btn sm', type: 'button', onclick: () => { const c = { ...s, id: uid(), x: clamp(s.x + 0.03, 0, 1 - s.w), y: clamp(s.y + 0.03, 0, 1 - s.h) }; slots.push(c); selId = c.id; changed(); } }, '복제');
     const del = h('button', { class: 'btn sm danger', type: 'button', onclick: delSel }, '삭제');
@@ -436,7 +474,7 @@ export default async function create(root, app) {
       clearTemplate();
       tpl = await loadTemplate(file);
       token++;
-      curPage = 0; slots = []; selId = null; overrides.clear(); outSel = 0;
+      curPage = 0; slots = []; selId = null; extra.clear(); overrides.clear(); outSel = 0;
       tplInfo.textContent = `${tpl.name} · ${tpl.kind.toUpperCase()} · ${tpl.pages.length}쪽` + (tpl.kind === 'pptx' ? ' (PPTX는 칸 위치 확인용 간이 화면으로 표시됩니다. 내보내기 결과는 원본 슬라이드에 사진을 얹은 것입니다)' : '');
       layoutCard.hidden = false;
       pageBar.replaceChildren();
@@ -475,7 +513,7 @@ export default async function create(root, app) {
     token++;
     closePop();
     if (tpl) tpl.dispose && tpl.dispose();
-    tpl = null; slots = []; selId = null; overrides.clear(); textOv.clear(); outPages = []; exported = null;
+    tpl = null; slots = []; selId = null; extra.clear(); overrides.clear(); textOv.clear(); outPages = []; exported = null;
     bigCache.forEach(freeCanvas); bigCache.clear(); smallCache.forEach(freeCanvas); smallCache.clear();
     layoutCard.hidden = true; outCard.hidden = true; pageBar.replaceChildren(); tiles.replaceChildren(); expCard.replaceChildren();
     lcv.width = lcv.height = 1; pcv.width = pcv.height = 1;
