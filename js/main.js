@@ -11,6 +11,8 @@ const toolModules = [
   ['template', './tools/template.js'],
 ];
 
+document.fonts?.load('400 16px "Pretendard Variable"').catch(() => {});
+document.fonts?.load('700 16px "Pretendard Variable"').catch(() => {});
 const tools = {};
 const app = {
   active: null,

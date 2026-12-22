@@ -1,6 +1,6 @@
 // 서비스워커: 앱 파일(HTML/JS/CSS/라이브러리)만 캐시해서 설치·오프라인 실행을 돕습니다.
 // 사진, 템플릿, 결과물은 이 파일을 거치지 않으며 어디에도 저장되지 않습니다.
-const CACHE = 'photo-tool-v1';
+const CACHE = 'photo-tool-v2';
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

@@ -197,7 +197,7 @@ export class ResultsPanel {
     this.el = h('div', { class: 'card', hidden: true },
       h('div', { class: 'sumline' }, this.title, this.sum), this.msgs, this.grid, this.actions,
       h('label', { class: 'row note' }, this.autoClear, 'ZIP·폴더·전체 저장 후 이 도구의 사진과 결과를 자동으로 삭제'),
-      h('p', { class: 'note' }, '💡 각 사진의 [복사]를 누르면 이미지가 클립보드에 복사되어 다른 앱·문서에 바로 붙여넣을 수 있습니다. 데스크톱에서는 사진을 끌어서 옮길 수도 있어요.'));
+      h('p', { class: 'note' }, '각 사진의 [복사]를 누르면 이미지가 클립보드에 복사되어 다른 앱·문서에 바로 붙여넣을 수 있습니다. 데스크톱에서는 사진을 끌어서 옮길 수도 있어요.'));
     root.append(this.el);
     this.onAfterSave = () => {};
   }
@@ -219,11 +219,11 @@ export class ResultsPanel {
     const total = rs.reduce((a, r) => a + r.size, 0);
     this.sum.textContent = `${rs.length}개 · 합계 ${fmtBytes(total)}`;
     this.grid.replaceChildren(...rs.map((r) => this.card(r)));
-    const btns = [h('button', { class: 'btn primary', type: 'button', onclick: () => this.doZip() }, '📦 ZIP 하나로 받기')];
-    if (canPickFolder()) btns.push(h('button', { class: 'btn', type: 'button', onclick: () => this.doFolder() }, '📁 폴더 지정해서 저장'));
-    btns.push(h('button', { class: 'btn', type: 'button', onclick: () => this.doEach() }, '⬇ 개별 파일로 모두 받기'));
-    if (canShareFiles(rs)) btns.push(h('button', { class: 'btn', type: 'button', onclick: () => this.doShare() }, '📱 공유 / 사진첩에 저장'));
-    btns.push(h('button', { class: 'btn danger', type: 'button', onclick: () => this.app.clearTool(this.toolId) }, '🗑 결과 지우기'));
+    const btns = [h('button', { class: 'btn primary', type: 'button', onclick: () => this.doZip() }, 'ZIP 하나로 받기')];
+    if (canPickFolder()) btns.push(h('button', { class: 'btn', type: 'button', onclick: () => this.doFolder() }, '폴더 지정해서 저장'));
+    btns.push(h('button', { class: 'btn', type: 'button', onclick: () => this.doEach() }, '개별 파일로 모두 받기'));
+    if (canShareFiles(rs)) btns.push(h('button', { class: 'btn', type: 'button', onclick: () => this.doShare() }, '공유 / 사진첩에 저장'));
+    btns.push(h('button', { class: 'btn danger', type: 'button', onclick: () => this.app.clearTool(this.toolId) }, '결과 지우기'));
     this.actions.replaceChildren(...btns);
   }
   card(r) {
@@ -243,8 +243,8 @@ export class ResultsPanel {
     return h('div', { class: 'pcard' }, img,
       h('div', { class: 'meta' }, `${r.name}`, h('br'), `${r.w}×${r.h} · ${fmtBytes(r.size)}`, r.note ? h('br') : null, r.note ? h('span', { class: 'warn' }, r.note) : null),
       h('div', { class: 'acts' },
-        h('button', { class: 'btn sm', type: 'button', onclick: async () => { try { await copyImage(r.blob); toast('복사했습니다. 붙여넣기(Ctrl+V)로 사용하세요'); } catch (e) { toast('복사 실패: ' + (e.message || e)); } } }, '📋 복사'),
-        h('button', { class: 'btn sm', type: 'button', onclick: () => triggerDownload(r.blob, r.name) }, '⬇ 저장'),
+        h('button', { class: 'btn sm', type: 'button', onclick: async () => { try { await copyImage(r.blob); toast('복사했습니다. 붙여넣기(Ctrl+V)로 사용하세요'); } catch (e) { toast('복사 실패: ' + (e.message || e)); } } }, '복사'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => triggerDownload(r.blob, r.name) }, '저장'),
         send));
   }
   finish(msg) {

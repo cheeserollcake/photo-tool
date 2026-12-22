@@ -134,7 +134,7 @@ export default async function create(root, app) {
     preview.hidden = false;
     preview.replaceChildren(
       h('div', { class: 'sumline' }, h('h2', {}, '3. 미리보기 · 사진별 조정'),
-        h('button', { class: 'btn primary', type: 'button', onclick: () => run(true) }, '✔ 이 상태로 최종 저장')),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => run(true) }, '이 상태로 최종 저장')),
       h('p', { class: 'note' }, '사각형 안쪽을 끌면 이동, 모서리를 끌면 크기 변경입니다.'),
       h('div', { class: 'cards' }, cards));
     preview.scrollIntoView({ behavior: 'smooth', block: 'start' });

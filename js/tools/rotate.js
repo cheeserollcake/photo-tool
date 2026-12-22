@@ -38,13 +38,13 @@ export default async function create(root, app) {
   const grid = h('div', { class: 'cards' });
   const settings = h('div', { class: 'card' },
     h('h2', {}, '2. 회전 · 뒤집기'),
-    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: resetAll }, '↺ 원본보기'), ...chips),
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: resetAll }, '원본보기'), ...chips),
     h('div', { class: 'row' }, h('label', {}, '적용 대상 ', target),
       h('button', { class: 'btn primary', type: 'button', onclick: applyBatch }, '일괄 적용')));
   root.append(settings);
   const out = new OutputOptions(root, { defaultFormat: 'keep' });
   const prev = h('div', { class: 'card' }, h('div', { class: 'sumline' }, h('h2', {}, '3. 미리보기'),
-    h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, '✔ 저장')), grid);
+    h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, '저장')), grid);
   root.append(prev);
   const results = new ResultsPanel(root, app, { zipName: 'rotated' });
   results.toolId = 'rotate';

@@ -9,7 +9,7 @@
 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#2f5bea">
+<meta name="theme-color" content="#f5f5f7">
 <meta name="color-scheme" content="light dark">
 <title>사진 일괄 편집 도구 · 서버 전송/저장 없음</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,20 +19,22 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">
-    <span class="logo">📷</span>
-    <div>
-      <h1>사진 일괄 편집 도구</h1>
-      <p class="sub">🔒 사진은 이 기기 안에서만 처리되며 서버로 전송·저장되지 않습니다</p>
+  <div class="top-in">
+    <span class="brand">사진 일괄 편집</span>
+    <div class="top-actions">
+      <button id="btn-privacy" class="btn ghost sm" type="button">보안 안내</button>
+      <button id="btn-clear-all" class="btn danger sm" type="button" title="불러온 사진과 결과를 메모리에서 모두 삭제">모두 지우기</button>
     </div>
-  </div>
-  <div class="top-actions">
-    <button id="btn-privacy" class="btn ghost" type="button">보안 안내</button>
-    <button id="btn-clear-all" class="btn danger" type="button" title="불러온 사진과 결과를 메모리에서 모두 삭제">🗑 모두 지우기</button>
   </div>
 </header>
 
-<nav id="tabs" class="tabs" role="tablist" aria-label="도구 선택"></nav>
+<section class="hero">
+  <h1>사진 일괄 편집</h1>
+  <p class="lead">리사이즈, 회전, 크롭, 변환, 워터마크, 템플릿까지.</p>
+  <p class="sub">모든 사진은 이 기기 안에서만 처리되며 서버로 전송·저장되지 않습니다.</p>
+</section>
+
+<div class="tabbar"><nav id="tabs" class="tabs" role="tablist" aria-label="도구 선택"></nav></div>
 
 <main id="main"></main>
 

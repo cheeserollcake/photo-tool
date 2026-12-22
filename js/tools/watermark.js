@@ -6,7 +6,7 @@ import {
 import { PhotoList, OutputOptions, ResultsPanel, busy, numInput, numVal, select, radioGroup, toast } from '../ui.js';
 
 const FONTS = {
-  sans: '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",Roboto,Arial,sans-serif',
+  sans: '"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",Roboto,Arial,sans-serif',
   serif: '"Batang","AppleMyungjo","Noto Serif KR","Times New Roman",serif',
   mono: 'Consolas,"D2Coding","SF Mono",Menlo,monospace',
   round: '"Jua","Comic Sans MS","Arial Rounded MT Bold",cursive',
@@ -166,7 +166,7 @@ export default async function create(root, app) {
       h('div', { class: 'row' }, h('span', { class: 'note' }, '위치:'), anchors, h('label', {}, '여백 ', margin, marginV)),
       h('div', { class: 'row' }, h('label', {}, tile, '사진 전체에 반복(타일)'), h('label', {}, '간격 ', tileGap, tileGapV))),
     h('div', { class: 'row' },
-      h('button', { class: 'btn sm', type: 'button', onclick: exportMark }, '💾 이 워터마크를 PNG로 저장(재사용용)')));
+      h('button', { class: 'btn sm', type: 'button', onclick: exportMark }, '이 워터마크를 PNG로 저장(재사용용)')));
 
   const settings = h('div', { class: 'card' }, h('h2', {}, '1. 워터마크 만들기'),
     h('div', { class: 'grid2' }, controls,
@@ -175,7 +175,7 @@ export default async function create(root, app) {
 
   const list = new PhotoList(root, { title: '2. 워터마크를 넣을 사진 불러오기', onChange: () => { syncSample(); } });
   const out = new OutputOptions(root, { title: '3. 저장 형식', defaultFormat: 'keep' });
-  root.append(h('div', { class: 'card' }, h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, '✔ 모든 사진에 워터마크 넣기')));
+  root.append(h('div', { class: 'card' }, h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, '모든 사진에 워터마크 넣기')));
   const results = new ResultsPanel(root, app, { zipName: 'watermarked' });
   results.toolId = 'watermark';
 

@@ -93,7 +93,7 @@ export default async function create(root, app) {
     });
     preview.replaceChildren(
       h('div', { class: 'sumline' }, h('h2', {}, '3. 미리보기 · 사진별 조정'),
-        h('button', { class: 'btn primary', type: 'button', onclick: () => run(true) }, '✔ 이 상태로 최종 저장')),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => run(true) }, '이 상태로 최종 저장')),
       h('p', { class: 'note' }, '사진을 끌어서 위치를, 슬라이더나 마우스 휠로 크기를 조정하세요. 투명한 영역은 저장 시 형식에 따라 흰색(JPG)이 됩니다.'),
       h('div', { class: 'cards' }, cards));
     preview.scrollIntoView({ behavior: 'smooth', block: 'start' });

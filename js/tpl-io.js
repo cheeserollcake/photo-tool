@@ -134,7 +134,7 @@ export function placement(slot, photo, pageW, pageH) {
 
 /* ================= 텍스트 상자 ================= */
 export const TEXT_FONTS = {
-  sans: { label: '고딕', css: '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",Arial,sans-serif', ppt: '맑은 고딕' },
+  sans: { label: '고딕', css: '"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",Arial,sans-serif', ppt: '맑은 고딕' },
   serif: { label: '명조', css: '"Batang","AppleMyungjo","Noto Serif KR","Times New Roman",serif', ppt: '바탕' },
   mono: { label: '고정폭', css: 'Consolas,"D2Coding","SF Mono",Menlo,monospace', ppt: 'Consolas' },
 };

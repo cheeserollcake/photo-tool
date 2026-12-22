@@ -10,7 +10,7 @@ export default async function create(root, app) {
   const useLong = h('input', { type: 'checkbox' });
   const longPx = numInput(2048, { min: 16, max: 16000, width: '90px' });
   out.el.insertBefore(h('div', { class: 'row' }, h('label', {}, useLong, '긴 변 최대 크기 제한 '), longPx, 'px'), out.el.querySelector('p.note'));
-  const go = h('div', { class: 'card' }, h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, '✔ 변환하기'));
+  const go = h('div', { class: 'card' }, h('button', { class: 'btn primary', type: 'button', onclick: () => run() }, '변환하기'));
   root.append(go);
   const results = new ResultsPanel(root, app, { zipName: 'converted' });
   results.toolId = 'convert';

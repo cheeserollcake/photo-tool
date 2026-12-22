@@ -115,8 +115,8 @@ export default async function create(root, app) {
     h('div', { class: 'row' }, h('label', {}, '삽입 사진 해상도 ', dpiSel), h('label', {}, 'JPEG 화질 ', qual, qualV),
       h('span', { class: 'note' }, '사진은 칸 크기에 맞춰 축소되어 용량이 줄어듭니다')),
     h('div', { class: 'row' },
-      h('button', { class: 'btn primary', type: 'button', onclick: () => doExport('pdf') }, '📄 PDF로 내보내기'),
-      h('button', { class: 'btn primary', type: 'button', onclick: () => doExport('pptx') }, '📊 PPTX로 내보내기')),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => doExport('pdf') }, 'PDF로 내보내기'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => doExport('pptx') }, 'PPTX로 내보내기')),
     expNote, expCard,
     h('label', { class: 'row note' }, autoClear, '저장 후 이 도구의 템플릿·사진·결과를 자동으로 삭제'));
   root.append(outCard);
@@ -503,8 +503,8 @@ export default async function create(root, app) {
       const name = `${baseName(tpl.name)}_완성.${kind}`;
       exported = { blob, name };
       expCard.replaceChildren(
-        h('b', {}, `✅ ${name}`), h('span', { class: 'note' }, `${fmtBytes(blob.size)} · ${items.length}쪽`),
-        h('button', { class: 'btn primary', type: 'button', onclick: () => { triggerDownload(blob, name); toast('저장을 시작했습니다' + (autoClear.checked ? ' — 작업 내용을 삭제합니다' : '')); if (autoClear.checked) setTimeout(() => app.clearTool('template', true), 600); } }, '⬇ 저장'));
+        h('b', {}, `${name}`), h('span', { class: 'note' }, `${fmtBytes(blob.size)} · ${items.length}쪽`),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => { triggerDownload(blob, name); toast('저장을 시작했습니다' + (autoClear.checked ? ' — 작업 내용을 삭제합니다' : '')); if (autoClear.checked) setTimeout(() => app.clearTool('template', true), 600); } }, '저장'));
     } catch (e) { console.error(e); toast('내보내기 실패: ' + (e.message || e), 6000); }
     finally { ctrl.end(); }
   }
